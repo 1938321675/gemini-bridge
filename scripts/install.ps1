@@ -29,7 +29,7 @@ $bin = Join-Path $venv 'Scripts'
 $python = Join-Path $bin 'python.exe'
 if (!(Test-Path $python)) {
     $pySpec = Select-PythonCommand $PythonExe
-    Run $pySpec.Exe ($pySpec.Args + @('-c', 'import sys; sys.exit("Python 3.11 or later is required.") if sys.version_info < (3, 11) else None'))
+    Run $pySpec.Exe ($pySpec.Args + @('-c', 'import sys; sys.exit(0) if sys.version_info >= (3, 11) else sys.exit(1)'))
     Run $pySpec.Exe ($pySpec.Args + @('-m', 'venv', $venv))
 }
 $backendSpec = if ($Desktop) { (Join-Path $repo 'backend') + '[desktop]' } else { Join-Path $repo 'backend' }

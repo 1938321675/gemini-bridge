@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="gb-spark" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8ab4f8"/>
+      <stop offset="50%" stop-color="#4285f4"/>
+      <stop offset="100%" stop-color="#3367e8"/>
+    </linearGradient>
+  </defs>
+  <path d="M16 2.5C16.8 9.8 22.2 15.2 29.5 16C22.2 16.8 16.8 22.2 16 29.5C15.2 22.2 9.8 16.8 2.5 16C9.8 15.2 15.2 9.8 16 2.5Z" fill="url(#gb-spark)"/>
+  <circle cx="16" cy="16" r="2.6" fill="#0e0f12" fill-opacity="0.35"/>
+  <circle cx="16" cy="16" r="1.5" fill="#ffffff"/>
+</svg>

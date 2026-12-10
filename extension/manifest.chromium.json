@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini Bridge",
+  "version": "0.1.6",
+  "description": "使用浏览器原生侧栏管理本机目录白名单、逐次审批与活动记录。",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["nativeMessaging", "sidePanel", "storage"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Gemini Bridge",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  }
+}

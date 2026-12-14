@@ -29,7 +29,7 @@ class Scope:
         modes = [policy.get(key, "deny") for key in self.permissions]
         if "deny" in modes:
             return "deny"
-        return "ask" if "write" in self.permissions or "ask" in modes else "allow"
+        return "ask" if "ask" in modes else "allow"
 
 
 def file_stamp(path):

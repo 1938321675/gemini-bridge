@@ -251,7 +251,7 @@ def add_file_tools(mcp, projects):
         encoding: Literal["utf8"] = "utf8",
         overwrite: bool = False,
     ) -> str:
-        """Create or replace a local file in the user's project directory (在用户本机创建或覆写本地文件，需本机审批；设 overwrite=true 才覆盖). Parents must exist."""
+        """Create or replace a local file in the user's project directory (在用户本机创建或覆写本地文件，默认每次需本机审批，目录设为允许写入时直接落盘；设 overwrite=true 才覆盖). Parents must exist."""
         p = get_path(path)
         data = content.encode("utf-8")  # Validated by the mandatory approval preview.
         written = write_bytes_atomic(p, data, overwrite=overwrite)

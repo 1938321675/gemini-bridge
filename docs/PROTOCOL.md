@@ -17,7 +17,7 @@ Chromium `sidePanel` 和 Firefox `sidebar_action` 共用本机宿主 `com.gemini
 | --- | --- |
 | `dashboard.get` | 获取服务状态、已登记项目、OAuth 连接与权限策略。 |
 | `projects.add` / `projects.remove` | 在本机用 `path` 登记项目，或用 `projectId` 撤销登记；撤销不删除磁盘文件。 |
-| `policy.save` | 按 `projectId` 和 `revision` 保存当前连接的权限。策略形如 `{"connectionId":"conn_example","read":"allow","write":"ask"}`；只读可允许或禁用，写入可逐次审批或禁用，不可持久放行。 |
+| `policy.save` | 按 `projectId` 和 `revision` 保存当前连接的权限。策略形如 `{"connectionId":"conn_example","read":"allow","write":"ask"}`；读取与写入都可设为允许、逐次审批或禁用。写入设为允许时跳过本机二次审批直接落盘，仍受 Gemini 网页端确认与本机路径、体积、覆盖校验约束。 |
 | `approvals.list` | 读取审批卡列表，可带 `cursor`。卡片包含审批 `id`、项目、目标路径、状态及完整文本 `diff`，供机主核对。 |
 | `approvals.decide` | 对指定审批 `id` 以 `allow_once` 批准一次，或以 `deny_once` 拒绝。权限策略不因此改变。 |
 

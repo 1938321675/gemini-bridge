@@ -24,8 +24,12 @@ def stamp(value):
 def normalized_policy(cid, data):
     read = data.get("read")
     write = data.get("write")
+    # Only the current {read,write,connectionId} shape may keep an explicit write allow.
+    # Legacy rows that once carried write:"allow" fall back to ask so history cannot auto-approve.
+    if set(data) != KEYS | {"connectionId"}:
+        write = None
     return {"connectionId": cid, "read": read if read in MODES else "deny",
-            "write": "deny" if write == "deny" else "ask"}
+            "write": write if write in MODES else "ask"}
 
 
 class Store:
@@ -117,7 +121,7 @@ class Store:
         if (not isinstance(project, str) or not isinstance(policy, dict)
                 or set(policy) != KEYS | {"connectionId"} or type(revision) is not int
                 or not isinstance(policy["connectionId"], str) or policy["read"] not in MODES
-                or policy["write"] not in ("ask", "deny")):
+                or policy["write"] not in MODES):
             raise Problem("invalid_policy", "Invalid permission names, modes or revision.")
         cid = policy["connectionId"]
         with self.tx() as db:

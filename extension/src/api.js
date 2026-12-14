@@ -120,7 +120,7 @@ export const getDashboard = () => request("dashboard.get");
 
 export async function saveProjectPolicy(projectId, policy, revision) {
   const { connectionId, read, write } = policy ?? {};
-  if (typeof connectionId !== "string" || !connectionId || !["allow", "ask", "deny"].includes(read) || !["ask", "deny"].includes(write)) {
+  if (typeof connectionId !== "string" || !connectionId || !["allow", "ask", "deny"].includes(read) || !["allow", "ask", "deny"].includes(write)) {
     throw Object.assign(new Error("无效的读写权限。"), { code: "invalid_policy" });
   }
   return request("policy.save", { projectId, policy: { connectionId, read, write }, revision });

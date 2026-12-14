@@ -115,6 +115,7 @@ class Permissions:
                 self.store.event(db, None, cid, scope.project, name, "denied", scope.summary())
         if mode == "deny":
             raise PermissionError("Connection lacks permission for this project action.")
+        signature, diff = [], None
         if mode == "ask" or name in WRITES:
             if len(json.dumps(args)) > 4 * 1024 * 1024:
                 raise ValueError("Operation is too large. Split the changes and submit again.")
@@ -138,7 +139,7 @@ class Permissions:
             return types.CallToolResult(content=[types.TextContent(type="text", text=json.dumps(receipt))],
                                         structuredContent=receipt)
         try:
-            result = await self.execute(cid, name, args, scope, revision)
+            result = await self.execute(cid, name, args, scope, revision, signature)
         except Exception as exc:
             with self.store.tx() as db:
                 self.store.event(db, None, cid, scope.project, name, "failed", str(exc)[:800])

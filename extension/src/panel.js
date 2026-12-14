@@ -62,7 +62,7 @@ function syncPolicy(reset = false) {
   const projectId = $("policy-project").value;
   const enabled = state.ready && Boolean(projectId && connectionId);
   $("policy-form").hidden = !enabled;
-  $("policy-hint").textContent = enabled ? "写入只能逐次审批或禁止。" : !state.ready
+  $("policy-hint").textContent = enabled ? "“允许写入”会跳过本机二次确认直接落盘（仍需在 Gemini 网页端确认），请仅对信任目录开启。" : !state.ready
     ? "本机权限服务离线或未就绪，无法修改策略。"
     : !projectId ? "请先登记一个本机目录。" : "请先配对一个 OAuth 连接。";
   if (reset) rendered.delete("policy-selection");
@@ -70,7 +70,7 @@ function syncPolicy(reset = false) {
     const row = policies.find((item) => item.projectId === projectId && item.policy?.connectionId === connectionId);
     state.policyRevision = row?.revision ?? 0;
     $("policy-read").value = ["allow", "ask", "deny"].includes(row?.policy?.read) ? row.policy.read : "deny";
-    $("policy-write").value = row?.policy?.write === "deny" ? "deny" : "ask";
+    $("policy-write").value = ["allow", "ask", "deny"].includes(row?.policy?.write) ? row.policy.write : "ask";
   });
 }
 

@@ -1,6 +1,6 @@
 # Gemini Bridge
 
-Gemini Bridge 通过标准 MCP over Streamable HTTP 和 OAuth 将 Gemini 自定义连接器接入本机。它只访问你在本机手动登记的项目：读取文件、查看目录树、搜索文本和查看图片；写入仅支持内联 UTF-8 文本和补丁，必须先在本机审阅完整文本 Diff，再决定是否允许一次。
+Gemini Bridge 通过标准 MCP over Streamable HTTP 和 OAuth 将 Gemini 自定义连接器接入本机。它只访问你在本机手动登记的项目：读取文件、查看目录树、搜索文本和查看图片；写入仅支持内联 UTF-8 文本和补丁；默认每次都要在本机审阅完整文本 Diff 后决定是否允许一次，机主也可对特定连接与目录设为允许写入，直接落盘。
 
 ## 安装
 
@@ -25,7 +25,7 @@ node extension/build.mjs
 1. **登记项目**：运行 `gemini-bridge add PROJECT_PATH`，用 `gemini-bridge projects` 查看登记结果。`gemini-bridge remove PROJECT_ID` 仅撤销登记，不删除项目文件。通过命令行增删登记前，先停止桥接服务。新安装没有登记项；登记本身不授予读取权限。
 2. **显式启动**：`gemini-bridge serve` 只监听本机（默认 `127.0.0.1:47645`）；Windows 也可使用仓库里的 [启动 Gemini Bridge.bat](<scripts/windows/启动 Gemini Bridge.bat>)。云端连接器需要能访问的 HTTPS 地址：可为本机服务配置自有 HTTPS 反代，或另行安装 `cloudflared` 后显式运行 `gemini-bridge tunnel`。入口配置和可选桌面模式见[后端说明](backend/README.md)。
 3. **OAuth 配对**：在 [Gemini 连接器](https://gemini.google.com/apps)添加自定义连接器，填入服务输出、以 `/mcp` 结尾的 HTTPS 地址。打开授权页后，在本机运行 `gemini-bridge approve CODE`，再返回网页继续授权。OAuth 只建立连接，不授予项目访问权限。
-4. **本机授权和审批**：在侧栏或桌面界面选定连接与项目。读取可设为允许、逐次审批或拒绝；写入默认逐次审批，也可明确拒绝。正式应用补丁还需读取权限。批准写入前请核对目标路径与完整 Diff，单次批准不会放开后续请求。连接器只能查询自己的审批或取消自己仍待审的请求；实际工具清单以后端返回为准。
+4. **本机授权和审批**：在侧栏或桌面界面选定连接与项目。读取可设为允许、逐次审批或拒绝；写入默认逐次审批，也可明确允许或拒绝。允许写入只跳过本机二次审批，边界校验与 Gemini 网页端确认仍然生效。正式应用补丁还需读取权限。批准写入前请核对目标路径与完整 Diff，单次批准不会放开后续请求。连接器只能查询自己的审批或取消自己仍待审的请求；实际工具清单以后端返回为准。
 
 ## 从旧版升级
 

@@ -334,7 +334,7 @@ def add_edit_tools(mcp, projects):
     def apply_patch(path: str, expected_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
                     edits: Annotated[list[Edit], Field(min_length=1, max_length=24)],
                     dry_run: bool = False, project: str | None = None, worktree: str | None = None) -> dict:
-        """Edit an existing local project file by replacing exact old_text with new_text (精准修改本机代码/项目文件，优先使用，会弹出本机 Diff 审批); all edits refer to the original. Rejects stale hashes, ambiguous or overlapping matches. Optional start_line disambiguates; dry_run previews the unified diff."""
+        """Edit an existing local project file by replacing exact old_text with new_text (精准修改本机代码/项目文件，优先使用，默认会弹出本机 Diff 审批，目录设为允许写入时直接落盘); all edits refer to the original. Rejects stale hashes, ambiguous or overlapping matches. Optional start_line disambiguates; dry_run previews the unified diff."""
         _, _, checkout = projects.select(project, worktree)
         dest = projects.path(checkout, path)
         return patch_at(dest, str(dest.relative_to(checkout)), expected_sha256, edits, dry_run)

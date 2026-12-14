@@ -167,8 +167,10 @@ for (const from of [
 ]) assert.equal((await send("dashboard.get", {}, from)).error.code, "forbidden_origin");
 assert.equal((await send("unknown")).error.code, "unsupported");
 assert.equal((await send("approvals.decide", { id: "a1", decision: "allow_all" })).error.code, "invalid_decision");
-assert.equal((await send("policy.save", { projectId: "demo", policy: { connectionId: "c1", read: "allow", write: "allow" }, revision: 0 })).error.code, "invalid_policy");
+assert.equal((await send("policy.save", { projectId: "demo", policy: { connectionId: "c1", read: "allow", write: "always" }, revision: 0 })).error.code, "invalid_policy");
 assert.equal(calls.length, 0, "不能转发错误来源、未授权操作或超出范围的决策策略");
+await send("policy.save", { projectId: "demo", policy: { connectionId: "c1", read: "allow", write: "allow" }, revision: 1 });
+assert.deepEqual(calls.at(-1), { v: 1, op: "policy.save", projectId: "demo", policy: { connectionId: "c1", read: "allow", write: "allow" }, revision: 1 });
 await send("policy.save", { projectId: "demo", policy: { connectionId: "c1", read: "allow", write: "ask", injected: true }, revision: 2 });
 assert.deepEqual(calls.at(-1), { v: 1, op: "policy.save", projectId: "demo", policy: { connectionId: "c1", read: "allow", write: "ask" }, revision: 2 });
 assert.deepEqual((await send("approvals.list")).data.items, approvals);
@@ -196,6 +198,10 @@ try {
   node("refresh-btn").dispatchEvent({ type: "click" });
   await settle();
   assert.equal(node("policy-write").value, "deny", "保留已保存的显式写入禁止");
+  dash.policies[0].policy.write = "allow";
+  node("refresh-btn").dispatchEvent({ type: "click" });
+  await settle();
+  assert.equal(node("policy-write").value, "allow", "允许写入应正确回显");
   assert.equal(node("policy-read").value, "allow", "读取策略展示不变");
   assert.equal(calls.some((call) => call.op === "approvals.decide"), false);
   node("workspace-form").dispatchEvent({ type: "submit" });

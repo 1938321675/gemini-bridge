@@ -197,8 +197,17 @@ class BatchProjectFileTests(unittest.IsolatedAsyncioTestCase):
         with store.tx() as db:
             self.assertEqual(store.policy(db, self.cid, "demo"),
                              (2, {"connectionId": self.cid, "read": "allow", "write": "ask"}))
-        with self.assertRaises(Problem):
-            store.save("demo", {"connectionId": self.cid, "read": "allow", "write": "allow"}, 2, Owner.issuer)
+        # A current-format row may keep an explicit write allow; only legacy shapes were downgraded.
+        saved = store.save("demo", {"connectionId": self.cid, "read": "allow", "write": "allow"}, 2, Owner.issuer)
+        self.assertEqual(saved["policy"]["write"], "allow")
+        store.register_catalog(Owner.issuer, self.projects.config)
+        with store.tx() as db:
+            self.assertEqual(store.policy(db, self.cid, "demo")[1]["write"], "allow")
+        for invalid in ("always", "Allow", ""):
+            with self.assertRaises(Problem) as raised:
+                store.save("demo", {"connectionId": self.cid, "read": "allow", "write": invalid}, 3, Owner.issuer)
+            self.assertEqual(raised.exception.code, "invalid_policy")
+        store.save("demo", {"connectionId": self.cid, "read": "allow", "write": "ask"}, 3, Owner.issuer)
         first = await self.call("write_file", path="a.txt", content="new", overwrite=True)
         with self.assertRaises(Problem):
             store.decide(first["id"], "cancel", instance=Owner.issuer, caller="other-connection")
@@ -282,3 +291,64 @@ class BatchProjectFileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.approve(write["id"]))["status"], "stale")
         self.assertEqual((self.a.read_bytes(), self.b.read_bytes()),
                          (b"old a\n", b"changed after approval was queued\n"))
+
+    async def test_write_allow_applies_directly_and_logs_activity(self):
+        self.policy(write="allow")
+        created = await self.engine.call(self.cid, "write_file", {"path": "new.txt", "content": "hello"})
+        self.assertIn("Wrote 5 bytes", created.content[0].text)
+        self.assertEqual((self.checkout / "new.txt").read_bytes(), b"hello")
+        batch = await self.call("write_project_files", files=[{"path": "c.txt", "content": "c"}])
+        self.assertTrue(all(item["ok"] for item in batch["results"]))
+        self.assertEqual((self.checkout / "c.txt").read_bytes(), b"c")
+        patch = await self.call("apply_patch", **self.edits[0])
+        self.assertTrue(patch["written"])
+        self.assertEqual(self.a.read_bytes(), b"new a\n")
+        edited = await self.call("patch_project_files", files=[edit("b.txt", "old b", "new b", expected=sha("old b\n"))])
+        self.assertTrue(edited["written"])
+        self.assertEqual(self.b.read_bytes(), b"new b\n")
+        self.assertEqual(self.engine.store.approvals()["items"], [])
+        logged = [item for item in self.engine.store.activity(None)["items"] if item["action"] == "write_file"]
+        self.assertEqual((logged[0]["status"], logged[0]["projectId"]), ("succeeded", "demo"))
+        self.assertIn("new.txt", logged[0]["summary"])
+        for name in ("write_file", "write_project_files", "apply_patch", "patch_project_files"):
+            annotations = self.engine.mcp._tool_manager.get_tool(name).annotations
+            self.assertEqual((annotations.readOnlyHint, annotations.destructiveHint), (False, True))
+
+    async def test_write_allow_keeps_boundaries_and_read_gate(self):
+        self.policy(write="allow")
+        with self.assertRaises(FileExistsError):
+            await self.call("write_file", path="a.txt", content="no overwrite")
+        with self.assertRaises(PermissionError):
+            await self.call("write_file", path=str(self.checkout.parent / "outside.txt"), content="")
+        with self.assertRaisesRegex(ValueError, "Stale sha256"):
+            await self.call("apply_patch", **dict(self.edits[0], expected_sha256=sha("outdated")))
+        with self.assertRaisesRegex(ValueError, "ambiguous|does not match|Overlapping"):
+            await self.call("apply_patch", path="a.txt", expected_sha256=sha("old a\n"),
+                            edits=[{"old_text": "old", "new_text": "x"}, {"old_text": "old", "new_text": "y"}])
+        with self.assertRaises(ValueError):
+            await self.call("write_file", path="big.txt", content="x" * 49_000)
+        preview_only = await self.call("apply_patch", **dict(self.edits[0], dry_run=True))
+        self.assertFalse(preview_only["written"])
+        self.assertEqual(self.a.read_bytes(), b"old a\n")
+        self.assertFalse((self.checkout / "big.txt").exists())
+        self.assertEqual(self.engine.store.approvals()["items"], [])
+        with patch.object(files, "commit_temp_file", side_effect=OSError("fixture failure")):
+            with self.assertRaisesRegex(Exception, "fixture failure"):
+                await self.call("write_file", path="fail.txt", content="x")
+        failed = [item for item in self.engine.store.activity(None)["items"] if item["status"] == "failed"]
+        self.assertEqual(failed[0]["action"], "write_file")
+        self.assertIn("fixture failure", failed[0]["summary"])
+
+        self.policy(read="ask", write="allow")
+        pending = await self.call("apply_patch", **self.edits[0])
+        self.assertEqual(pending["status"], "pending")
+        self.assertEqual(self.a.read_bytes(), b"old a\n")
+        direct = await self.engine.call(self.cid, "write_file", {"path": "direct.txt", "content": "ok"})
+        self.assertIn("Wrote 2 bytes", direct.content[0].text)
+        self.policy(read="deny", write="allow")
+        with self.assertRaises(PermissionError):
+            await self.call("apply_patch", **self.edits[0])
+        self.policy(read="allow", write="deny")
+        with self.assertRaises(PermissionError):
+            await self.call("write_file", path="denied.txt", content="x")
+        self.assertFalse((self.checkout / "denied.txt").exists())

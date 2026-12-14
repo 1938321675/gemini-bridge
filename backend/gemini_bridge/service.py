@@ -26,7 +26,8 @@ def server_instructions() -> str:
         "Use file_access_scope to inspect registered local projects. Use list_directory, search_files, "
         "read_file, read_image, read_lines or read_project_files to inspect project data. "
         "Use write_file, write_project_files, apply_patch or patch_project_files for UTF-8 text edits. "
-        "Every actual write requires one-time local approval of the full diff. "
+        "Every write is preflighted with the full diff; where the owner allowed writing for the project "
+        "it applies directly, otherwise it waits for one-time local approval. "
         "Split changes if the diff is too large. Query pending requests with approval_status."
     )
 

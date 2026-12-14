@@ -1,5 +1,6 @@
 import asyncio
 import codecs
+import errno
 import fnmatch
 import os
 import re
@@ -13,6 +14,13 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from pathspec import GitIgnoreSpec
 from .platform_files import pin_parents, open_read, validate_windows_path
+
+
+_PERMISSION_DENIED_SAMPLE_LIMIT = 5
+
+
+def _is_access_denied(exc: PermissionError) -> bool:
+    return exc.errno in (errno.EACCES, errno.EPERM) or getattr(exc, "winerror", None) == 5
 
 
 def checked_path(projects, checkout, value):
@@ -74,7 +82,7 @@ def filesystem_files(projects, checkout, folder, include_ignored):
                         lines = (os.fsdecode(line) for line in chain((first,), stream))
                         spec = GitIgnoreSpec.from_lines(lines)
                     rules += ((base, spec),)
-            except FileNotFoundError:
+            except (FileNotFoundError, PermissionError):
                 pass
 
         def ignored(path, directory=False):
@@ -119,8 +127,10 @@ def search(projects, project, worktree, mode, query, under, glob, case_sensitive
     filt = glob if case_sensitive else glob.casefold()
     pattern = re.compile(re.escape(query), 0 if case_sensitive else re.IGNORECASE)
     skipped = 0
+    permission_denied = 0
+    permission_denied_sample: list[str] = []
     def hits():
-        nonlocal skipped
+        nonlocal skipped, permission_denied
         for raw in files_under(projects, checkout, folder, include_ignored):
             rel = raw.relative_to(checkout).as_posix()
             name = rel if case_sensitive else rel.casefold()
@@ -152,6 +162,12 @@ def search(projects, project, worktree, mode, query, under, glob, case_sensitive
                     if hit := pattern.search(line):
                         left = max(0, hit.start()-70)
                         yield {"path": rel, "line": line_no, "column": hit.start()+1, "excerpt": line[left:left+220]}
+            except PermissionError as exc:
+                skipped += 1
+                if _is_access_denied(exc):
+                    permission_denied += 1
+                    if len(permission_denied_sample) < _PERMISSION_DENIED_SAMPLE_LIMIT:
+                        permission_denied_sample.append(rel)
             except (OSError, UnicodeDecodeError):
                 skipped += 1
     matches = []
@@ -160,9 +176,13 @@ def search(projects, project, worktree, mode, query, under, glob, case_sensitive
             matches.append(hit)
             if len(matches) > limit:
                 break
-    return {"checkout": str(checkout), "mode": mode, "matches": matches[:limit],
+    result = {"checkout": str(checkout), "mode": mode, "matches": matches[:limit],
             "next_offset": offset + limit if len(matches) > limit else None, "files_skipped_so_far": skipped,
+            "permission_denied_files": permission_denied,
             "includes_untracked": True, "includes_ignored": include_ignored}
+    if permission_denied_sample:
+        result["permission_denied_sample"] = permission_denied_sample
+    return result
 
 
 def add_search(mcp, projects):

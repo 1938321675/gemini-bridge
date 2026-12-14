@@ -1,12 +1,20 @@
+import errno
 import json
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from gemini_bridge import project_tree
 from gemini_bridge.project_registry import Projects
 from gemini_bridge.project_tree import search
+
+
+class _WinAccessDenied(PermissionError):
+    errno = None
+    winerror = 5
 
 
 class ProjectSearchTests(unittest.TestCase):
@@ -82,3 +90,61 @@ class ProjectSearchTests(unittest.TestCase):
             self.skipTest(f"Directory symlinks unavailable: {exc}")
         with self.assertRaises((ValueError, PermissionError)):
             self.projects.select("demo")
+
+    def denied_files(self, rules):
+        real = project_tree.regular_at
+
+        @contextmanager
+        def guarded(checkout, path):
+            for needle, exc in rules:
+                if needle in path.as_posix():
+                    raise exc
+            with real(checkout, path) as opened:
+                yield opened
+
+        return patch.object(project_tree, "regular_at", guarded)
+
+    def test_search_reports_zero_permission_denied_without_sample(self):
+        result = search(self.projects, None, None, "text", "windows", "资料", "*.txt", False, False, 0, 40)
+        self.assertEqual(result["permission_denied_files"], 0)
+        self.assertNotIn("permission_denied_sample", result)
+        self.assertEqual(result["files_skipped_so_far"], 0)
+
+    def test_access_denied_files_are_counted_with_sample_cap(self):
+        denied = self.project / "资料" / "denied"
+        denied.mkdir()
+        for name in "abcdefgh":
+            (denied / f"{name}.py").write_text("Windows denied\n", encoding="utf-8")
+        rules = [("/denied/a.py", PermissionError(errno.EACCES, "Access denied")),
+                 ("/denied/b.py", PermissionError(errno.EPERM, "Operation not permitted")),
+                 ("/denied/c.py", _WinAccessDenied("Access is denied"))]
+        rules += [(f"/denied/{name}.py", PermissionError(errno.EACCES, "Access denied")) for name in "defgh"]
+        with self.denied_files(rules):
+            result = search(self.projects, None, None, "text", "windows", ".", "*.py", False, False, 0, 40)
+        self.assertEqual(result["files_skipped_so_far"], 8)
+        self.assertEqual(result["permission_denied_files"], 8)
+        sample = result["permission_denied_sample"]
+        self.assertEqual(len(sample), 5)
+        self.assertEqual(len(set(sample)), 5)
+        for entry in sample:
+            self.assertTrue(entry.startswith("资料/denied/"))
+            self.assertNotIn("\\", entry)
+        self.assertEqual(result["matches"], [])
+
+    def test_internal_permission_errors_are_not_counted_as_access_denied(self):
+        for name in ("link-a", "link-b"):
+            (self.project / "资料" / f"{name}.py").write_text("Windows link\n", encoding="utf-8")
+        exc = PermissionError("Symlinks are not allowed for this operation.")
+        with self.denied_files([("link-", exc)]):
+            result = search(self.projects, None, None, "text", "windows", ".", "*.py", False, False, 0, 40)
+        self.assertEqual(result["files_skipped_so_far"], 2)
+        self.assertEqual(result["permission_denied_files"], 0)
+        self.assertNotIn("permission_denied_sample", result)
+
+    def test_unreadable_gitignore_does_not_abort_search(self):
+        exc = PermissionError(errno.EACCES, "Access denied")
+        with self.denied_files([(".gitignore", exc)]):
+            result = search(self.projects, None, None, "text", "windows", ".", "*.txt", False, False, 0, 40)
+        self.assertEqual(result["permission_denied_files"], 0)
+        self.assertEqual(result["files_skipped_so_far"], 0)
+        self.assertIn("资料/你好.txt", [m["path"] for m in result["matches"]])

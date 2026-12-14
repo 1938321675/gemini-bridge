@@ -7,7 +7,6 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $install = if ($env:GEMINI_BRIDGE_INSTALL_DIR) { $env:GEMINI_BRIDGE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'GeminiBridge\install' }
-$pythonw = Join-Path $install 'venv\Scripts\pythonw.exe'
 $python = Join-Path $install 'venv\Scripts\python.exe'
 $state = if ($env:GEMINI_BRIDGE_STATE_DIR) { $env:GEMINI_BRIDGE_STATE_DIR } else { Join-Path $env:LOCALAPPDATA 'GeminiBridge' }
 $logDir = Join-Path $state 'logs'
@@ -32,7 +31,7 @@ function Test-BridgeReady([int]$probePort) {
 }
 
 # 先确认安装完整，避免把缺文件误报成已运行。
-if (!(Test-Path -LiteralPath $python -PathType Leaf) -or !(Test-Path -LiteralPath $pythonw -PathType Leaf)) {
+if (!(Test-Path -LiteralPath $python -PathType Leaf)) {
     Show-Failure "未找到已安装的 Gemini Bridge：`n$install`n`n请先运行 scripts/install.ps1 完成安装。"
     exit 1
 }
@@ -44,7 +43,7 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 # Funnel 指向本机端口；Tailscale 未就绪时只记录，不阻断启动。
 $tailscale = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
-if (Test-Path -LiteralPath $tailscale -PathType Leaf) {
+if ($Origin -and (Test-Path -LiteralPath $tailscale -PathType Leaf)) {
     try {
         $funnel = & $tailscale funnel status 2>&1 | Out-String
         if ($funnel -notmatch [regex]::Escape("127.0.0.1:$Port")) {
@@ -55,9 +54,9 @@ if (Test-Path -LiteralPath $tailscale -PathType Leaf) {
     }
 }
 
-# 用 cmd start 拉起无窗口进程；桥接常驻，因此不能等待进程结束。
+# 用 cmd start /b 在隐藏控制台下拉起 python.exe（避免受控环境下 pythonw.exe 读取源码被拒）；桥接常驻，不等待进程结束。
 $commandLine = '"{0}" -m gemini_bridge.cli serve --port {1}{2} >> "{3}" 2>&1' -f `
-    $pythonw, $Port, $(if ($Origin) { " --origin $Origin" } else { '' }), $log
+    $python, $Port, $(if ($Origin) { " --origin $Origin" } else { '' }), $log
 Start-Process -FilePath $env:ComSpec `
     -ArgumentList @('/c', 'start', '""', '/b', $commandLine) `
     -WindowStyle Hidden | Out-Null

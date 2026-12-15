@@ -41,7 +41,11 @@ def file_stamp(path):
 
 
 def write_stamp(path, sha):
-    parent = path.parent.stat()
+    try:
+        parent = path.parent.stat()
+    except FileNotFoundError:
+        # Missing parent directory of a not-yet-created file; publish creates it.
+        return [file_stamp(path), None, None, sha]
     return [file_stamp(path), parent.st_dev, parent.st_ino, sha]
 
 
@@ -69,7 +73,7 @@ def preview(action, args, scope):
         files = []
         for path, item in zip(paths, args.get("files", [args])):
             batch_write_data(item["content"])
-            exists, _ = prepare_write_target(path, item["overwrite"])
+            exists, _ = prepare_write_target(path, item["overwrite"], allow_missing_parent=True)
             sha, before = read_text(path) if exists else (None, "")
             files.append((sha, before, item["content"]))
     signature, parts = [], []

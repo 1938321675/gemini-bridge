@@ -289,7 +289,9 @@ def _write_batch(projects, files, project, worktree):
             try:
                 data = batch_write_data(item.content)
                 with ExitStack() as stack:
-                    exists, mode = prepare_write_target(path, item.overwrite)
+                    exists, mode = prepare_write_target(path, item.overwrite, allow_missing_parent=True)
+                    if not exists and not path.parent.is_dir():
+                        path.parent.mkdir(parents=True, exist_ok=True)
                     sha = read_text(path)[0] if exists else None
                     tmp = _stage_text(stack, path, data, mode)
                     if exists and read_text(path)[0] != sha:
@@ -359,6 +361,7 @@ def add_edit_tools(mcp, projects):
         """Write 1–6 local UTF-8 files (96 KiB/file, 256 KiB total).
         Batch validation failure writes nothing. Existing files require overwrite=true.
         Returns per-file results; a file failure does not roll back successful writes.
+        Missing parent directories are created automatically.
         批量写入 1–6 个本机 UTF-8 文件，单个最多 96 KiB，合计最多 256 KiB。
-        整批校验失败不写盘；单项失败不影响其余文件，不回滚成功项。"""
+        整批校验失败不写盘；单项失败不影响其余文件，不回滚成功项；父目录不存在时自动创建。"""
         return await asyncio.to_thread(_write_batch, projects, files, project, worktree)

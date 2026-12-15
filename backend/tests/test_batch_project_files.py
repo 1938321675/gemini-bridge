@@ -171,8 +171,6 @@ class BatchProjectFileTests(unittest.IsolatedAsyncioTestCase):
             ("patch_project_files", {"files": [dict(self.edits[0], edits=[{"old_text": "old", "new_text": "a" * 25_000}]),
                                                dict(self.edits[1], edits=[{"old_text": "old", "new_text": "b" * 25_000}])]}),
             ("write_project_files", {"files": [{"path": "new.txt", "content": "ok"},
-                                                {"path": "missing/f.txt", "content": "no"}]}),
-            ("write_project_files", {"files": [{"path": "new.txt", "content": "ok"},
                                                 {"path": "a.txt", "content": "no"}]}),
         ]
         for tool, args in cases:
@@ -182,6 +180,58 @@ class BatchProjectFileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.a.read_bytes(), b"old a\n")
         self.assertEqual(binary.read_bytes(), b"x\0y")
         self.assertEqual(self.engine.store.approvals()["items"], [])
+
+    async def test_write_file_creates_missing_parent_directories_after_approval(self):
+        self.policy()
+        dest = self.checkout / "deep" / "nested" / "task.md"
+        receipt = await self.call("write_file", path="deep/nested/task.md", content="hello")
+        self.assertIsInstance(receipt, dict)
+        self.assertFalse((self.checkout / "deep").exists())
+        status = await self.approve(receipt["id"])
+        self.assertEqual(status["status"], "succeeded")
+        self.assertEqual(dest.read_bytes(), b"hello")
+        self.assertTrue(dest.parent.is_dir())
+
+    async def test_write_file_creates_missing_parents_directly_when_write_allowed(self):
+        self.policy(write="allow")
+        result = await self.engine.call(self.cid, "write_file", {"path": "x/y/z.txt", "content": "ok"})
+        self.assertIn("Wrote 2 bytes", result.content[0].text)
+        self.assertEqual((self.checkout / "x" / "y" / "z.txt").read_bytes(), b"ok")
+        self.assertEqual(self.engine.store.approvals()["items"], [])
+
+    async def test_write_batch_creates_missing_parents_and_keeps_path_boundaries(self):
+        self.policy(write="allow")
+        batch = await self.call("write_project_files", files=[
+            {"path": "one/a/first.txt", "content": "first"},
+            {"path": "two/b/second.txt", "content": "second"},
+        ])
+        self.assertTrue(all(item["ok"] for item in batch["results"]))
+        self.assertEqual((self.checkout / "one" / "a" / "first.txt").read_bytes(), b"first")
+        self.assertEqual((self.checkout / "two" / "b" / "second.txt").read_bytes(), b"second")
+        with self.assertRaises(PermissionError):
+            await self.call("write_file", path=str(self.checkout.parent / "outside-dir" / "escape.txt"), content="no")
+        self.assertFalse((self.checkout.parent / "outside-dir").exists())
+        blocker = self.checkout / "blocker.txt"
+        blocker.write_bytes(b"file")
+        with self.assertRaises((FileNotFoundError, OSError)):
+            await self.call("write_file", path="blocker.txt/child.txt", content="no")
+
+    async def test_queued_create_with_missing_parent_goes_stale_if_target_appears(self):
+        self.policy()
+        dest = self.checkout / "later" / "created.txt"
+        queued = await self.call("write_file", path="later/created.txt", content="queued")
+        dest.parent.mkdir(parents=True)
+        dest.write_bytes(b"local copy")
+        self.assertEqual((await self.approve(queued["id"]))["status"], "stale")
+        self.assertEqual(dest.read_bytes(), b"local copy")
+
+    async def test_write_file_rejects_when_parent_is_a_file(self):
+        self.policy(write="allow")
+        blocker = self.checkout / "blocker.txt"
+        blocker.write_bytes(b"file")
+        with self.assertRaises((FileNotFoundError, OSError)):
+            await self.engine.call(self.cid, "write_file", {"path": "blocker.txt/child.txt", "content": "no"})
+        self.assertEqual(blocker.read_bytes(), b"file")
 
     async def test_legacy_allow_becomes_ask_and_legacy_pending_is_stale(self):
         store = self.engine.store

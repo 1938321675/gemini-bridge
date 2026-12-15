@@ -171,7 +171,13 @@ class Permissions:
                 sha, _ = read_text(path)
             except FileNotFoundError:
                 sha = None
-            if write_stamp(path, sha) != stamps[str(path)]:
+            recorded = stamps[str(path)]
+            recheck = write_stamp(path, sha)
+            if recorded[1] is None and recheck[1] is not None:
+                # The parent directory did not exist at review time; it was just
+                # created for this write. Only the file identity may have changed.
+                recheck = [recheck[0], None, None, recheck[3]]
+            if recheck != recorded:
                 raise PermissionError("File changed during execution.")
             if cid not in self.auth.connections():
                 raise PermissionError("Connection revoked.")

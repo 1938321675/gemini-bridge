@@ -46,9 +46,15 @@ def rename_without_overwriting(source, target):
         raise OSError(error, os.strerror(error), str(target))
 
 
-def prepare_write_target(p: Path, overwrite: bool) -> tuple[bool, int]:
-    """Validate destination path for writing and return (exists, file_mode)."""
+def prepare_write_target(p: Path, overwrite: bool, *, allow_missing_parent: bool = False) -> tuple[bool, int]:
+    """Validate destination path for writing and return (exists, file_mode).
+
+    Previews stay side-effect free: with allow_missing_parent a missing parent
+    is accepted here, and the writer creates it on publish.
+    """
     if not p.parent.is_dir():
+        if allow_missing_parent and not p.parent.exists():
+            return False, 0o600
         raise FileNotFoundError(f"Parent directory does not exist: {p.parent}")
     mode = 0o600
     try:
@@ -79,6 +85,8 @@ def commit_temp_file(temp_path: str, target: Path, exists: bool, overwrite: bool
 
 def write_bytes_atomic(target: Path, data: bytes, overwrite: bool = False) -> int:
     """Atomically write bytes to target using prepare_write_target and commit_temp_file."""
+    if not target.parent.is_dir():
+        target.parent.mkdir(parents=True, exist_ok=True)
     with pin_parents(target):
         return _write_bytes(target, data, overwrite)
 
@@ -251,7 +259,7 @@ def add_file_tools(mcp, projects):
         encoding: Literal["utf8"] = "utf8",
         overwrite: bool = False,
     ) -> str:
-        """Create or replace a local file in the user's project directory (在用户本机创建或覆写本地文件，默认每次需本机审批，目录设为允许写入时直接落盘；设 overwrite=true 才覆盖). Parents must exist."""
+        """Create or replace a local file in the user's project directory (在用户本机创建或覆写本地文件，默认每次需本机审批，目录设为允许写入时直接落盘；设 overwrite=true 才覆盖). Missing parent directories are created automatically (父目录不存在时自动创建). Publish requires local approval or an allowed project write grant."""
         p = get_path(path)
         data = content.encode("utf-8")  # Validated by the mandatory approval preview.
         written = write_bytes_atomic(p, data, overwrite=overwrite)
